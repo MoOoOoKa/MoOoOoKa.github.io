@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghost Trailer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: #000; height: 100%; overflow: hidden; }
+  #player { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+/* Ghost IPTV trailer host (0.7.8).
+ * YouTube refuses embeds requested from an app context
+ * (error 153 — no valid referer). This page carries a normal
+ * https origin, hosts the player through the IFrame API, and
+ * relays the player's state to the TV app (window.parent) as
+ * JSON messages marked {ghostTrailer: 1}. Play commands from
+ * the app ({event:'command', func:'playVideo'}) are forwarded
+ * to the player. The video id arrives as ?v=<id>. */
+(function () {
+  'use strict';
+  var id = '';
+  try { id = new URLSearchParams(location.search).get('v') || ''; } catch (e) {}
+  function post(obj) {
+    try { parent.postMessage(JSON.stringify(obj), '*'); } catch (e) {}
+  }
+  var tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
+  window.onYouTubeIframeAPIReady = function () {
+    var player = new YT.Player('player', {
+      videoId: id,
+      playerVars: { autoplay: 1, rel: 0, playsinline: 1 },
+      events: {
+        onReady: function (e) {
+          post({ ghostTrailer: 1, event: 'onReady' });
+          try { e.target.playVideo(); } catch (err) {}
+        },
+        onStateChange: function (e) {
+          post({ ghostTrailer: 1, event: 'onStateChange', info: e.data });
+        },
+        onError: function (e) {
+          post({ ghostTrailer: 1, event: 'onError', info: e.data });
+        }
+      }
+    });
+    window.addEventListener('message', function (ev) {
+      var d = null;
+      try { d = JSON.parse(ev.data); } catch (e) { return; }
+      if (d && d.event === 'command' && d.func === 'playVideo') {
+        try { player.playVideo(); } catch (e) {}
+      }
+    });
+  };
+})();
+</script>
+</body>
+</html>
